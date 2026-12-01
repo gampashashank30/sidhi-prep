@@ -33,6 +33,14 @@ function getClient(): SupabaseClient {
 /** Shorthand used internally in all query functions */
 const db = () => getClient();
 
+/** Thrown when Supabase/Postgres cannot be reached or returns a query error. */
+export class DatabaseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatabaseError';
+  }
+}
+
 // ─── Database row types ────────────────────────────────────────────────────────
 
 export type UserRole = 'admin' | 'user';
@@ -75,7 +83,7 @@ export async function getUserByEmail(email: string): Promise<DbUser | null> {
 
   if (error) {
     console.error('[db] getUserByEmail error:', error.message);
-    return null;
+    throw new DatabaseError(`getUserByEmail failed: ${error.message}`);
   }
   return data;
 }
@@ -89,7 +97,7 @@ export async function getUserById(id: string): Promise<DbUser | null> {
 
   if (error) {
     console.error('[db] getUserById error:', error.message);
-    return null;
+    throw new DatabaseError(`getUserById failed: ${error.message}`);
   }
   return data;
 }
@@ -194,7 +202,7 @@ export async function createSession(userId: string, expiresAt: Date): Promise<st
 
   if (error) {
     console.error('[db] createSession error:', error.message);
-    return null;
+    throw new DatabaseError(`createSession failed: ${error.message}`);
   }
   return data.id;
 }
@@ -208,7 +216,7 @@ export async function getSessionById(sessionId: string): Promise<DbSession | nul
 
   if (error) {
     console.error('[db] getSessionById error:', error.message);
-    return null;
+    throw new DatabaseError(`getSessionById failed: ${error.message}`);
   }
   return data;
 }

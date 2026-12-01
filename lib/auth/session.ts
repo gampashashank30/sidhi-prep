@@ -10,7 +10,7 @@ import type { UserRole, UserStatus } from './db';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const SESSION_COOKIE_NAME = 'siddhi_session';
+export const SESSION_COOKIE_NAME = 'siddhi_session';
 const SESSION_DURATION_DAYS = 7;
 const SESSION_DURATION_SECONDS = SESSION_DURATION_DAYS * 24 * 60 * 60;
 

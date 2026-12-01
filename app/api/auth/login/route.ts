@@ -1,7 +1,7 @@
 // app/api/auth/login/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getUserByEmail, createSession } from '@/lib/auth/db';
+import { DatabaseError, getUserByEmail, createSession } from '@/lib/auth/db';
 import { verifyPassword } from '@/lib/auth/password';
 import { createSessionJWT, setSessionCookie, getSessionExpiresAt } from '@/lib/auth/session';
 import { loginRateLimit, getClientIp } from '@/lib/auth/rateLimit';
@@ -86,6 +86,12 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error('[/api/auth/login] Error:', err);
+    if (err instanceof DatabaseError) {
+      return NextResponse.json(
+        { error: 'Authentication service is temporarily unavailable. Please try again later.' },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

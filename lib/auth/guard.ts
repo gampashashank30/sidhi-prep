@@ -1,14 +1,52 @@
 // lib/auth/guard.ts
 // Server-side authorization guard helpers.
-// Use these inside API route handlers for defence-in-depth beyond middleware.
+// Shared by both proxy.ts and API route handlers for defence-in-depth.
 
-import { getSessionFromCookie } from './session';
-import { getUserById, getSessionById, type DbUser } from './db';
+import { getSessionFromCookie, type SessionPayload } from './session';
+import { DatabaseError, getUserById, getSessionById, type DbUser } from './db';
 import { NextResponse } from 'next/server';
 
 export interface AuthContext {
   user: DbUser;
   sessionId: string;
+}
+
+export type SessionCheckResult =
+  | { status: 'ok'; ctx: AuthContext }
+  | { status: 'unauthorized'; reason: string; httpStatus: 401 | 403 }
+  | { status: 'db_error'; error: string };
+
+/**
+ * Validate a decoded JWT session against the database (revocation, expiry, user status).
+ * Distinguishes invalid/revoked sessions from database connectivity errors.
+ */
+export async function verifyActiveSession(session: SessionPayload): Promise<SessionCheckResult> {
+  try {
+    const dbSession = await getSessionById(session.sessionId);
+    if (!dbSession || new Date(dbSession.expires_at) < new Date()) {
+      return { status: 'unauthorized', reason: 'Session expired', httpStatus: 401 };
+    }
+
+    const user = await getUserById(session.userId);
+    if (!user) {
+      return { status: 'unauthorized', reason: 'User not found', httpStatus: 401 };
+    }
+    if (user.status === 'disabled') {
+      return { status: 'unauthorized', reason: 'Account is disabled', httpStatus: 403 };
+    }
+
+    return { status: 'ok', ctx: { user, sessionId: session.sessionId } };
+  } catch (err) {
+    if (err instanceof DatabaseError) {
+      console.error('[guard] Database unavailable during session check:', err.message);
+    } else {
+      console.error('[guard] Unexpected error during session check:', err);
+    }
+    return {
+      status: 'db_error',
+      error: 'Authentication service is temporarily unavailable. Please try again later.',
+    };
+  }
 }
 
 /**
@@ -26,31 +64,21 @@ export async function requireAuth(): Promise<
     };
   }
 
-  // Validate session exists in DB (allows session revocation)
-  const dbSession = await getSessionById(session.sessionId);
-  if (!dbSession || new Date(dbSession.expires_at) < new Date()) {
+  const check = await verifyActiveSession(session);
+  if (check.status === 'db_error') {
     return {
       ctx: null,
-      error: NextResponse.json({ error: 'Session expired' }, { status: 401 }),
+      error: NextResponse.json({ error: check.error }, { status: 503 }),
+    };
+  }
+  if (check.status === 'unauthorized') {
+    return {
+      ctx: null,
+      error: NextResponse.json({ error: check.reason }, { status: check.httpStatus }),
     };
   }
 
-  // Validate user still exists and is active
-  const user = await getUserById(session.userId);
-  if (!user) {
-    return {
-      ctx: null,
-      error: NextResponse.json({ error: 'User not found' }, { status: 401 }),
-    };
-  }
-  if (user.status === 'disabled') {
-    return {
-      ctx: null,
-      error: NextResponse.json({ error: 'Account is disabled' }, { status: 403 }),
-    };
-  }
-
-  return { ctx: { user, sessionId: session.sessionId }, error: null };
+  return { ctx: check.ctx, error: null };
 }
 
 /**
