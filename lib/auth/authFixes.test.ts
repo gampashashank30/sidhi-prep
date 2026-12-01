@@ -5,8 +5,9 @@ import { SESSION_COOKIE_NAME, type SessionPayload } from './session';
 
 // Mock Supabase client for db.ts tests
 const mockMaybeSingle = jest.fn();
+const mockLimit = jest.fn();
 const mockEq = jest.fn(() => ({ maybeSingle: mockMaybeSingle }));
-const mockSelect = jest.fn(() => ({ eq: mockEq }));
+const mockSelect = jest.fn(() => ({ eq: mockEq, limit: mockLimit }));
 const mockFrom = jest.fn(() => ({ select: mockSelect }));
 
 jest.mock('@supabase/supabase-js', () => ({
@@ -33,6 +34,7 @@ jest.mock('./session', () => {
 
 import { proxy } from '../../proxy';
 import { POST as loginPost } from '../../app/api/auth/login/route';
+import { GET as healthGet, HEAD as healthHead } from '../../app/api/health/route';
 
 describe('Auth DB error handling & proxy DB session verification', () => {
   const originalEnv = process.env;
@@ -205,5 +207,30 @@ describe('Auth DB error handling & proxy DB session verification', () => {
     const res = await proxy(req);
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toBe('http://localhost:3000/admin');
+  });
+
+  it('GET /api/health returns 200 when Supabase responds and 503 when Supabase errors', async () => {
+    mockLimit.mockResolvedValueOnce({ data: [{ id: '1' }], error: null });
+    const okRes = await healthGet();
+    const okBody = await okRes.json();
+    expect(okRes.status).toBe(200);
+    expect(okBody.ok).toBe(true);
+    expect(okRes.headers.get('cache-control')).toBe('no-store');
+
+    mockLimit.mockResolvedValueOnce({ data: null, error: { message: 'Project paused' } });
+    const errRes = await healthGet();
+    const errBody = await errRes.json();
+    expect(errRes.status).toBe(503);
+    expect(errBody.ok).toBe(false);
+  });
+
+  it('HEAD /api/health returns 200 when Supabase responds and 503 when Supabase errors', async () => {
+    mockLimit.mockResolvedValueOnce({ data: [], error: null });
+    const okRes = await healthHead();
+    expect(okRes.status).toBe(200);
+
+    mockLimit.mockResolvedValueOnce({ data: null, error: { message: 'timeout' } });
+    const errRes = await healthHead();
+    expect(errRes.status).toBe(503);
   });
 });

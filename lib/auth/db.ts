@@ -33,6 +33,20 @@ function getClient(): SupabaseClient {
 /** Shorthand used internally in all query functions */
 const db = () => getClient();
 
+/**
+ * Lightweight DB health check against Supabase.
+ * Uses `select('id').limit(1)` so PostgREST errors (paused project, missing
+ * tables, missing grants) are returned rather than masked by HEAD responses.
+ */
+export async function pingDatabase(): Promise<boolean> {
+  const { error } = await db().from('users').select('id').limit(1);
+  if (error) {
+    console.error('[db] pingDatabase error:', error.message);
+    throw new DatabaseError(`pingDatabase failed: ${error.message}`);
+  }
+  return true;
+}
+
 /** Thrown when Supabase/Postgres cannot be reached or returns a query error. */
 export class DatabaseError extends Error {
   constructor(message: string) {
