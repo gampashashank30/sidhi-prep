@@ -58,11 +58,18 @@ export async function verifySessionJWT(token: string): Promise<SessionPayload | 
 
 // ─── Set session cookie (call from API route handlers) ────────────────────────
 
+export function shouldUseSecureCookie(): boolean {
+  if (process.env.NODE_ENV !== 'production') return false;
+  const appUrl = process.env.APP_URL?.trim().toLowerCase();
+  if (appUrl && appUrl.startsWith('http://')) return false;
+  return true;
+}
+
 export async function setSessionCookie(jwt: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, jwt, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: shouldUseSecureCookie(),
     sameSite: 'lax',
     maxAge: SESSION_DURATION_SECONDS,
     path: '/',

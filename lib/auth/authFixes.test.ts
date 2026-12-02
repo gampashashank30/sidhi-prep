@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { DatabaseError, getUserByEmail } from './db';
 import { verifyActiveSession } from './guard';
-import { SESSION_COOKIE_NAME, type SessionPayload } from './session';
+import { SESSION_COOKIE_NAME, shouldUseSecureCookie, type SessionPayload } from './session';
 
 // Mock Supabase client for db.ts tests
 const mockMaybeSingle = jest.fn();
@@ -232,5 +232,23 @@ describe('Auth DB error handling & proxy DB session verification', () => {
     mockLimit.mockResolvedValueOnce({ data: null, error: { message: 'timeout' } });
     const errRes = await healthHead();
     expect(errRes.status).toBe(503);
+  });
+
+  it('shouldUseSecureCookie respects APP_URL protocol in production', () => {
+    const env = process.env as Record<string, string | undefined>;
+    env.NODE_ENV = 'production';
+
+    env.APP_URL = 'http://123.45.67.89:8080';
+    expect(shouldUseSecureCookie()).toBe(false);
+
+    env.APP_URL = 'https://siddhi.example.com';
+    expect(shouldUseSecureCookie()).toBe(true);
+
+    delete env.APP_URL;
+    expect(shouldUseSecureCookie()).toBe(true);
+
+    env.NODE_ENV = 'development';
+    env.APP_URL = 'https://siddhi.example.com';
+    expect(shouldUseSecureCookie()).toBe(false);
   });
 });
